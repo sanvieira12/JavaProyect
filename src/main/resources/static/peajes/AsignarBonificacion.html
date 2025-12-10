@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Asignar bonificación</title>
+
+  <!-- Desactivar SSE temporalmente -->
+  <script>window.urlRegistroSSE = null;</script>
+
+  <!-- Usa las mismas rutas que tu proyecto (relativas) -->
+  <script src="vistaWeb.js"></script>
+  <script src="sse.js"></script>
+
+  <style>
+    body{
+      margin:0;
+      display:grid;
+      grid-template-columns:260px 1fr;
+      min-height:100vh;
+      background:#0f172a;
+      color:#e5e7eb;
+      font-family:system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, "Helvetica Neue", Arial, "Apple Color Emoji","Segoe UI Emoji";
+    }
+    aside{background:#111827;border-right:1px solid #1f2937;padding:20px}
+    nav a{display:block;padding:10px;border:1px solid #1f2937;border-radius:10px;background:#0f172a;color:#e5e7eb;margin-bottom:6px;text-decoration:none}
+    nav a.active{outline:2px solid #134e22;border-color:#134e22}
+    main{padding:24px}
+    .card{background:#0b1220;border:1px solid #1f2937;border-radius:14px;padding:16px;margin-bottom:16px}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    label{color:#9ca3af;font-size:13px;margin-bottom:6px;display:block}
+    input,select{width:100%;padding:10px 12px;background:#0b1220;border:1px solid #1f2937;border-radius:10px;color:#e5e7eb}
+    .btn{padding:10px 12px;border-radius:10px;border:1px solid #1f2937;background:#111827;color:#e5e7eb;cursor:pointer}
+    table{width:100%;border-collapse:collapse;margin-top:8px}
+    th,td{border:1px solid #1f2937;padding:8px;text-align:left}
+  </style>
+</head>
+<body>
+  <aside>
+    <h2>Panel Admin</h2>
+    <nav>
+      <a href="./emulador.html">Emular tránsito</a>
+      <a href="./CambioEstadoPropietario.html">Cambiar estado</a>
+      <a class="active" href="./AsignarBonificacion.html">Asignar bonificación</a>
+      <form id="fLogout"><button type="submit" class="btn">Salir</button></form>
+    </nav>
+  </aside>
+  <main>
+    <h1>Asignar bonificación</h1>
+
+    <section class="card">
+      <!-- novalidate para usar nuestros mensajes -->
+      <form id="fAsignar" novalidate>
+        <div class="row">
+          <div>
+            <label for="ci">CI propietario</label>
+            <input id="ci" required placeholder="23456789"/>
+          </div>
+          <div>
+            <label for="puesto">Puesto</label>
+            <select id="puesto" required>
+              <option value="" disabled selected>Seleccione...</option>
+            </select>
+          </div>
+          <div>
+            <label for="tipo">Bonificación</label>
+            <select id="tipo" required>
+              <option value="" disabled selected>Seleccione...</option>
+            </select>
+          </div>
+          <div>
+            <label>&nbsp;</label>
+            <div style="display:flex;gap:10px;">
+              <button class="btn" id="btnBuscar" type="button">Buscar propietario</button>
+              <button class="btn" type="submit">Asignar</button>
+            </div>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h3 style="margin-top:0">Propietario</h3>
+      <div class="row">
+        <div><strong>CI: </strong><span id="p_ci"></span></div>
+        <div><strong>Nombre: </strong><span id="p_nombre"></span></div>
+        <div><strong>Estado: </strong><span id="p_estado"></span></div>
+        <div><strong>Saldo: </strong>$<span id="p_saldo"></span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3 style="margin-top:0">Asignaciones</h3>
+      <table>
+        <thead><tr><th>Puesto</th><th>Bonificación</th></tr></thead>
+        <tbody id="tblAsignaciones"></tbody>
+      </table>
+    </section>
+
+    <section id="mensajes" class="card" style="display:none">
+      <div id="mensajeTexto" style="border:1px dashed #334155;border-radius:10px;padding:10px;background:#422006;color:#fef3c7"></div>
+    </section>
+  </main>
+
+  <script>
+    var urlIniciarVista = "/asignarBonificacion/vistaConectada";
+    var urlCierreVista  = "/asignarBonificacion/cierreVista";
+    var urlRegistroSSE  = null;
+
+    const $ = id => document.getElementById(id);
+
+    document.addEventListener('DOMContentLoaded', () => {
+      submit('/asignarBonificacion/puestos','');
+      submit('/asignarBonificacion/bonificaciones','');
+
+      $('fLogout').addEventListener('submit', e => {
+        e.preventDefault();
+        submit('/administradores/salir','');
+      });
+
+      $('btnBuscar').addEventListener('click', () => {
+        const ci = ($('ci')?.value || '').trim();
+        if (!ci) { mostrar_mensaje('Debe ingresar CI'); return; }
+        submit('/asignarBonificacion/buscarPropietario', `ci=${encodeURIComponent(ci)}`);
+      });
+
+      $('fAsignar').addEventListener('submit', e => {
+        e.preventDefault();
+        const ci = ($('ci')?.value || '').trim();
+        const nombrePuesto = ($('puesto')?.value || '').trim();
+        const tipo = ($('tipo')?.value || '').trim();
+
+        if (!ci) return mostrar_mensaje('Debe ingresar CI');
+        // Mensajes exactos solicitados:
+        if (!nombrePuesto) return mostrar_mensaje('debe seleccionan puesto ');
+        if (!tipo)         return mostrar_mensaje('Debe seleccionar un tipo de bonificacion ');
+
+        submit(
+          '/asignarBonificacion/asignar',
+          `ci=${encodeURIComponent(ci)}&nombrePuesto=${encodeURIComponent(nombrePuesto)}&tipo=${encodeURIComponent(tipo)}`
+        );
+      });
+    });
+
+    function mostrar_bonificaciones(lista){
+      const sel = $('tipo'); sel.innerHTML = '<option value="" disabled selected>Seleccione...</option>';
+      (lista||[]).forEach(n => {
+        const op = document.createElement('option'); op.value = n; op.textContent = n; sel.appendChild(op);
+      });
+    }
+    function mostrar_puestos(lista){
+      const sel = $('puesto'); sel.innerHTML = '<option value="" disabled selected>Seleccione...</option>';
+      (lista||[]).forEach(n => {
+        const op = document.createElement('option'); op.value = n; op.textContent = n; sel.appendChild(op);
+      });
+    }
+    function mostrar_propietario(p){
+      $('p_ci').textContent = p?.ci ?? '';
+      $('p_nombre').textContent = p?.nombre ?? '';
+      $('p_estado').textContent = p?.estado ?? '';
+      $('p_saldo').textContent = p?.saldo ?? '';
+    }
+    function mostrar_asignaciones(map){
+      const tbody = $('tblAsignaciones'); tbody.innerHTML = '';
+      if (!map) return;
+      Object.keys(map).forEach(puesto => {
+        const tr = document.createElement('tr');
+        const tdP = document.createElement('td'); tdP.textContent = puesto;
+        const tdB = document.createElement('td'); tdB.textContent = map[puesto]?.tipo ?? '';
+        tr.appendChild(tdP); tr.appendChild(tdB); tbody.appendChild(tr);
+      });
+    }
+
+    function mostrar_mensaje(texto){
+      $('mensajes').style.display='';
+      $('mensajeTexto').textContent=(texto||'').toString();
+    }
+    function mostrar_ok(){ /* no-op */ }
+    function mostrar_redirigir(url){ if (url) window.location.assign(url); }
+    function mostrar_salirOk(){ window.location.href = './index.html'; }
+  </script>
+</body>
+</html>

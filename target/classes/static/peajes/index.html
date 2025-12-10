@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Peajes — Menú principal</title>
+  <style>
+    :root { font-family: system-ui, Arial, sans-serif; }
+    body { display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; background:#f8fafc; }
+    .card { width:min(680px, 92vw); background:#fff; border-radius:16px; padding:28px; box-shadow:0 10px 30px rgba(0,0,0,.08); }
+    h1 { margin:0 0 8px; font-size:1.6rem; }
+    p.lead { margin:0 0 20px; color:#334155; }
+    .grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-top:10px; }
+    a.btn { display:inline-block; text-align:center; text-decoration:none; font-size:1rem; padding:16px; border-radius:12px; box-shadow:0 4px 16px rgba(0,0,0,.06); }
+    .btn-primary { background:#0ea5e9; color:#fff; }
+    .btn-secondary { background:#22c55e; color:#fff; }
+    small.note { color:#64748b; display:block; margin-top:12px; }
+  </style>
+</head>
+<body>
+  <main class="card" role="main" aria-labelledby="titulo">
+    <h1 id="titulo">Menú principal</h1>
+   
+
+    <div class="grid">
+      <a class="btn btn-primary" href="./loginPropietario.html" aria-label="Ir a login de propietario">Ingresar como Propietario</a>
+      <a class="btn btn-secondary" href="./loginAdministradores.html" aria-label="Ir a login de administrador">Ingresar como Administrador</a>
+    </div>
+
+  
+  </main>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Spring Boot-PeajeApplication<mvc>",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "mainClass": "ort.da.peajes.PeajeApplication",
+            "projectName": "mvc",
+            "args": "",
+            "envFile": "${workspaceFolder}/.env"
+        }
+    ]
+}

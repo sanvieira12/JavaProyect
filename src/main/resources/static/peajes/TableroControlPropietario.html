@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tablero del propietario</title>
+
+  <!-- Librerías del curso (estilo Agenda) -->
+  <script src="vistaWeb.js"></script>
+  <script src="sse.js"></script>
+
+  <style>
+    body{margin:0;background:#0f172a;color:#e5e7eb;font-family:system-ui}
+    main{max-width:1100px;margin:0 auto;padding:24px}
+    .card{background:#0b1220;border:1px solid #1f2937;border-radius:14px;padding:16px;margin-bottom:16px}
+    table{width:100%;border-collapse:collapse}
+    th,td{border-bottom:1px solid #1f2937;text-align:left;padding:8px;font-size:14px}
+    .btn{padding:8px 12px;border-radius:10px;border:1px solid #1f2937;background:#111827;color:#e5e7eb}
+  </style>
+</head>
+<body>
+  <!-- utilidades de la Agenda (excepcionDeAplicacion, serializarFormulario, etc.) -->
+  <script src="utilesVista.js"></script>
+
+  <main>
+    <h1>Mi tablero</h1>
+
+    <section class="card">
+      <h3>Resumen</h3>
+      <div><strong>Nombre: </strong><span id="p_nombre"></span></div>
+      <div><strong>Estado: </strong><span id="p_estado"></span></div>
+      <div><strong>Saldo: </strong>$<span id="p_saldo"></span></div>
+    </section>
+
+    <section class="card">
+      <h3>Bonificaciones</h3>
+      <table>
+        <thead><tr><th>Puesto</th><th>Tipo</th><th>Fecha</th></tr></thead>
+        <tbody id="tb_bonifs"></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h3>Vehículos</h3>
+      <table>
+        <thead><tr><th>Matrícula</th><th>Modelo</th><th>Color</th><th>#Tránsitos</th><th>Total gastado</th></tr></thead>
+        <tbody id="tb_vehs"></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h3>Tránsitos</h3>
+      <table>
+        <thead><tr><th>Fecha/Hora</th><th>Puesto</th><th>Matrícula</th><th>Categoría</th><th>Tarifa</th><th>Bonif.</th><th>Desc.</th><th>Pagado</th></tr></thead>
+        <tbody id="tb_transitos"></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h3>Notificaciones</h3>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+        <button id="btnBorrar" class="btn" type="button">Borrar notificaciones</button>
+      </div>
+      <table>
+        <thead><tr><th>Fecha/Hora</th><th>Mensaje</th></tr></thead>
+        <tbody id="tb_notifs"></tbody>
+      </table>
+    </section>
+
+    <section id="mensajes" class="card" style="display:none">
+      <div id="mensajeTexto" style="border:1px dashed #334155;border-radius:10px;padding:10px;background:#422006;color:#fef3c7"></div>
+    </section>
+
+    <button onclick="logout()" style="position: fixed; top: 12px; right: 16px; z-index: 1000;">Salir</button>
+  </main>
+
+  <script>
+    // ================= CONFIG estilo Agenda =================
+    // vistaWeb.js llamará automáticamente a urlIniciarVista en DOMContentLoaded
+    var urlIniciarVista   = "/propietarios/vistaConectada";
+    var urlCierreVista    = "/propietarios/cierreVista";
+     var urlRegistroSSE  = "/propietarios/registrarSSE"; 
+    var parametrosInicioVista = "";
+    var parametrosCierreVista = "";
+
+    // ⚠️ Mientras pruebes sin SSE, dejalo en null (así lo hace Agenda en páginas sin live updates)
+    var urlRegistroSSE = null; // cuando funcione: "/propietarios/registrarSSE"
+
+    // Al terminar el primer submit (sesión lista), pedimos el tablero.
+    // Si más adelante activás SSE, esto también lo registra.
+    function primerSubmitFinalizado(){
+      if (urlRegistroSSE && typeof registrarSSE === 'function') { try{ registrarSSE(); }catch(e){} }
+      submit('/propietarios/tablero','');
+    }
+
+    // ================= HELPERS robustos (Agenda-like) =================
+    function $(id){ return document.getElementById(id); }
+
+    function fmtMonto(v) {
+      if (v === null || v === undefined || v === '') return '';
+      const n = Number(v);
+      return Number.isFinite(n)
+        ? new Intl.NumberFormat('es-UY', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(n)
+        : String(v);
+    }
+    function fmtFechaUY(v) {
+      if (!v) return '';
+      let d = null;
+      if (typeof v === 'number') d = new Date(v);
+      else if (typeof v === 'string') {
+        const isoLike = v.includes(' ') && !v.includes('T') ? v.replace(' ', 'T') : v;
+        d = new Date(isoLike);
+      } else if (v instanceof Date) d = v;
+      if (!d || isNaN(d)) return String(v);
+      return new Intl.DateTimeFormat('es-UY', { dateStyle: 'short', timeStyle: 'short' }).format(d);
+    }
+    function firstNonEmpty(...vals) {
+      for (const v of vals) if (v !== undefined && v !== null && `${v}`.trim() !== '') return v;
+      return '';
+    }
+    function getDeep(obj, path) {
+      if (!obj || !path) return undefined;
+      return path.split('.').reduce((o, k) => (o && o[k] !== undefined ? o[k] : undefined), obj);
+    }
+
+    // ================= Eventos UI (Agenda-like) =================
+    $('btnBorrar').addEventListener('click', () => submit('/propietarios/borrarNotificaciones',''));
+
+    // ================= mostrar_* (contrato de vistaWeb.js) =================
+    // Resumen (incluye SALDO robusto)
+    function mostrar_propietario(dto){
+      const nombre = dto?.nombre ?? dto?.propietario?.nombre ?? '';
+      const estado = dto?.estado ?? dto?.propietario?.estado ?? '';
+      const saldoRaw = firstNonEmpty(
+        dto?.saldoActual, dto?.saldo, dto?.saldoDisponible,
+        dto?.propietario?.saldoActual, dto?.propietario?.saldo
+      );
+      $('p_nombre').textContent = nombre;
+      $('p_estado').textContent = estado;
+      $('p_saldo').textContent  = fmtMonto(saldoRaw);
+    }
+
+    // Vehículos (MODELO y COLOR tolerantes a distintos DTOs)
+    function mostrar_vehiculos(list){
+      const tb = $('tb_vehs'); tb.innerHTML = '';
+      (list || []).forEach(v => {
+        const matricula = firstNonEmpty(v?.matricula, getDeep(v,'vehiculo.matricula'));
+        const modelo    = firstNonEmpty(
+          v?.modelo, v?.modeloVehiculo, getDeep(v,'modelo.nombre'), getDeep(v,'vehiculo.modelo.nombre'), getDeep(v,'vehiculo.modelo')
+        );
+        const color     = firstNonEmpty(
+          v?.color, v?.colorVehiculo, getDeep(v,'color.nombre'), getDeep(v,'vehiculo.color.nombre'), getDeep(v,'vehiculo.color')
+        );
+        const cant      = firstNonEmpty(v?.cantidadTransitos, v?.transitos, 0) || 0;
+        const total     = fmtMonto(firstNonEmpty(v?.totalGastado, v?.total, 0));
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${matricula||''}</td><td>${modelo||''}</td><td>${color||''}</td><td>${cant}</td><td>${total}</td>`;
+        tb.appendChild(tr);
+      });
+    }
+
+   function mostrar_bonificaciones(list){
+    const tb = $('tb_bonifs'); tb.innerHTML = '';
+    (list || []).forEach(b => {
+      // Puede venir plano (puestoNombre / nombrePuesto / puesto) o anidado (puesto.nombre / puestoDto.nombre)
+      const pObj   = getDeep(b,'puesto') ?? getDeep(b,'puestoDto');
+      const puesto = firstNonEmpty(
+        b?.nombrePuesto,
+        b?.puestoNombre,
+        // si es objeto, intentar sus nombres conocidos; si es string, usarlo directo
+        (pObj && typeof pObj === 'object') ? (pObj.nombre ?? pObj.name ?? '') : b?.puesto
+      );
+
+      const tipo  = firstNonEmpty(b?.tipo, b?.tipoBonificacion, b?.nombre);
+      const fecha = fmtFechaUY(firstNonEmpty(b?.fecha, b?.fechaAsignada, b?.fechaHora, b?.fechaAlta, b?.asignadaEl));
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${puesto||''}</td><td>${tipo||''}</td><td>${fecha||''}</td>`;
+      tb.appendChild(tr);
+    });
+  }
+
+    // Tránsitos (sin cambios)
+    function mostrar_transitos(list){
+      const tb = $('tb_transitos'); tb.innerHTML = '';
+      (list || []).forEach(t => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${t.fechaHora ?? ''}</td>
+          <td>${t.puestoNombre ?? t.puesto ?? ''}</td>
+          <td>${t.matricula ?? ''}</td>
+          <td>${t.categoria ?? ''}</td>
+          <td>${t.montoBase ?? t.tarifa ?? ''}</td>
+          <td>${t.bonificacionAplicada ?? t.bonificacion ?? ''}</td>
+          <td>${t.montoDescuento ?? t.montoBonificacion ?? ''}</td>
+          <td>${t.montoPagado ?? t.pagado ?? ''}</td>`;
+        tb.appendChild(tr);
+      });
+    }
+
+    function mostrar_notificaciones(list){
+      const tb = $('tb_notifs'); tb.innerHTML = '';
+      (list || []).forEach(n => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${n.fechaHora ?? ''}</td><td>${n.mensaje ?? ''}</td>`;
+        tb.appendChild(tr);
+      });
+      // Igual que Agenda: refresco por si cambió algo del tablero
+      submit('/propietarios/tablero','');
+    }
+
+    // === manejo de mensajes/errores estilo Agenda ===
+    function mostrar_mensaje(mensaje) { excepcionDeAplicacion(mensaje); }
+    async function excepcionDeAplicacion(mensaje) { await mostrarMensaje(mensaje); }
+
+    // Navegación / sesión
+    function logout(){ submit('/acceso/logoutPropietario',''); }
+    function mostrar_usuarioNoAutenticado(urlDestino){ window.location.assign(urlDestino || 'loginPropietario.html'); }
+
+    // requerido por vistaWeb.js cuando llega {id:"ok"}
+    function mostrar_ok(_) {}
+  </script>
+</body>
+</html>

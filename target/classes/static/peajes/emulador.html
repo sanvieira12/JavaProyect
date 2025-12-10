@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Emular tránsito</title>
+
+  <!-- Desactivar SSE temporalmente para evitar pantalla azul -->
+  <script>window.urlRegistroSSE = null;</script>
+
+  <!-- Librerías del curso (no tocar) -->
+  <script src="vistaWeb.js"></script>
+  <script src="sse.js"></script>
+
+  <style>
+    body{margin:0;display:grid;grid-template-columns:260px 1fr;min-height:100vh;background:#0f172a;color:#e5e7eb;font-family:system-ui}
+    aside{background:#111827;border-right:1px solid #1f2937;padding:20px}
+    nav a{display:block;padding:10px;border:1px solid #1f2937;border-radius:10px;background:#0f172a;color:#e5e7eb;margin-bottom:6px;text-decoration:none}
+    nav a.active{outline:2px solid #134e22;border-color:#134e22}
+    main{padding:24px}
+    .card{background:#0b1220;border:1px solid #1f2937;border-radius:14px;padding:16px;margin-bottom:16px}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    label{color:#9ca3af;font-size:13px;margin-bottom:6px;display:block}
+    input,select{width:100%;padding:10px 12px;background:#0b1220;border:1px solid #1f2937;border-radius:10px;color:#e5e7eb}
+    .btn{padding:10px 12px;border-radius:10px;border:1px solid #1f2937;background:#111827;color:#e5e7eb;cursor:pointer}
+    pre{background:#020617;border-radius:10px;padding:10px;overflow:auto;font-size:13px}
+    table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+    th,td{border:1px solid #1f2937;padding:6px 8px;text-align:left}
+    th{background:#020617;color:#9ca3af}
+  </style>
+</head>
+<body>
+  <aside>
+    <h2>Panel Admin</h2>
+    <nav>
+      <a class="active" href="./emulador.html">Emular tránsito</a>
+      <a href="./CambioEstadoPropietario.html">Cambiar estado</a>
+      <a href="./AsignarBonificacion.html">Asignar bonificación</a>
+      <form id="fLogout"><button type="submit" class="btn">Salir</button></form>
+    </nav>
+  </aside>
+
+  <main>
+    <h1>Emular tránsito</h1>
+
+    <section class="card">
+      <form id="fEmular">
+        <div class="row">
+          <div>
+            <label for="puesto">Puesto</label>
+            <select id="puesto" required>
+              <option value="" disabled selected>Seleccione...</option>
+            </select>
+          </div>
+          <div>
+            <label for="matricula">Matrícula</label>
+            <input id="matricula" required placeholder="ABC1234" />
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:10px">
+          <div>
+            <label for="fechaHora">Fecha/hora (opcional)</label>
+            <input id="fechaHora" type="datetime-local" />
+          </div>
+        </div>
+
+        <div style="margin-top:14px">
+          <button class="btn" type="submit">Emular tránsito</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h3 style="margin-top:0">Tarifas del puesto seleccionado</h3>
+      <table>
+        <thead>
+          <tr><th>Categoría</th><th>Monto</th></tr>
+        </thead>
+        <tbody id="tbodyTarifas"><tr><td colspan="2">Seleccione un puesto para ver sus tarifas.</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h3 style="margin-top:0">Resultado</h3>
+      <pre id="resultado">Sin datos todavía.</pre>
+    </section>
+
+    <section id="mensajes" class="card" style="display:none">
+      <div id="mensajeTexto" style="border:1px dashed #334155;border-radius:10px;padding:10px;background:#422006;color:#fef3c7"></div>
+    </section>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+
+    window.addEventListener('DOMContentLoaded', () => {
+      submit('/administradores/vistaConectada','');
+      if (window.urlRegistroSSE && typeof registrarSSE === 'function') {
+        try{ registrarSSE(); }catch(e){}
+      }
+      $('puesto').addEventListener('change', onCambioPuesto);
+    });
+
+    window.addEventListener('beforeunload', () => {
+      try { navigator.sendBeacon('/administradores/cierreVista', new Blob([''], {type:'text/plain'})); } catch(e){}
+    });
+
+    $('fLogout').addEventListener('submit', e => { e.preventDefault(); submit('/administradores/salir',''); });
+
+    $('fEmular').addEventListener('submit', e => {
+      e.preventDefault();
+      $('mensajes').style.display = 'none';
+      $('mensajeTexto').textContent = '';
+      $('resultado').textContent = 'Procesando tránsito...';
+
+      const nombrePuesto = $('puesto').value || '';
+      const matricula    = $('matricula').value.trim();
+      let fechaHora      = $('fechaHora').value.trim();
+      if (fechaHora && fechaHora.length > 16) { fechaHora = fechaHora.substring(0, 16); }
+
+      const data = "nombrePuesto=" + encodeURIComponent(nombrePuesto) + "&matricula=" + encodeURIComponent(matricula) + "&fechaHora=" + encodeURIComponent(fechaHora);
+      submit('/administradores/emularTransito', data);
+    });
+
+    function onCambioPuesto() {
+      const nombrePuesto = $('puesto').value; const tbody = $('tbodyTarifas'); tbody.innerHTML = "";
+      if (!nombrePuesto) { const tr=document.createElement('tr'); const td=document.createElement('td'); td.colSpan=2; td.textContent="Seleccione un puesto para ver sus tarifas."; tr.appendChild(td); tbody.appendChild(tr); return; }
+      submit('/administradores/tarifasPuesto', "nombrePuesto="+encodeURIComponent(nombrePuesto));
+    }
+
+    // ===== mostrar_* =====
+    function mostrar_cargar_puestos(listaPuestos){ const sel=$('puesto'); sel.innerHTML='<option value="" disabled selected>Seleccione...</option>'; (listaPuestos||[]).forEach(p=>{ const o=document.createElement('option'); o.value=p.nombre; o.textContent=p.nombre; sel.appendChild(o); }); }
+    function mostrar_mostrar_admin(sesion){ console.log('Admin conectado:', sesion); }
+    function mostrar_tarifasPuesto(listaTarifas){ const tbody=$('tbodyTarifas'); tbody.innerHTML=''; if(!listaTarifas||listaTarifas.length===0){ const tr=document.createElement('tr'); const td=document.createElement('td'); td.colSpan=2; td.textContent='El puesto no tiene tarifas configuradas.'; tr.appendChild(td); tbody.appendChild(tr); return; } listaTarifas.forEach(t=>{ const tr=document.createElement('tr'); const tdCat=document.createElement('td'); const tdMonto=document.createElement('td'); tdCat.textContent=t.categoria||""; tdMonto.textContent=t.monto??""; tr.appendChild(tdCat); tr.appendChild(tdMonto); tbody.appendChild(tr); }); }
+    function mostrar_resultadoTransito(t){ if(!t){ $('resultado').textContent='No se pudo registrar el tránsito.'; return; } const lineas=["Fecha/hora:       "+(t.fechaHora||""), "Puesto:           "+(t.puestoNombre||""), "Matrícula:        "+(t.matricula||""), "Categoría:        "+(t.categoria||""), "Bonificación:     "+(t.bonificacionAplicada||"Sin bonificación"), "Monto base:       "+(t.montoBase??""), "Descuento:        "+(t.montoDescuento??""), "Monto pagado:     "+(t.montoPagado??"")]; $('resultado').textContent=lineas.join("\n"); }
+    function mostrar_mensaje(texto){ $('mensajes').style.display=''; $('mensajeTexto').textContent=texto; }
+    function mostrar_ok(p){ console.log('OK:', p); }
+    function mostrar_salirOk(p){ window.location.href = './index.html'; }
+
+ 
+  </script>
+</body>
+</html>

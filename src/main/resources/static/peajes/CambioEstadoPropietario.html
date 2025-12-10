@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Cambiar estado de propietario</title>
+
+  <!-- Desactivar SSE temporalmente -->
+  <script>window.urlRegistroSSE = null;</script>
+
+  <!-- Librerías del curso -->
+  <script src="vistaWeb.js"></script>
+  <script src="sse.js"></script>
+
+  <style>
+    body{
+      margin:0;
+      display:grid;
+      grid-template-columns:260px 1fr;
+      min-height:100vh;
+      background:#0f172a;
+      color:#e5e7eb;
+      font-family:system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, "Helvetica Neue", Arial, "Apple Color Emoji","Segoe UI Emoji";
+    }
+    aside{background:#111827;border-right:1px solid #1f2937;padding:20px}
+    nav a{display:block;padding:10px;border:1px solid #1f2937;border-radius:10px;background:#0f172a;color:#e5e7eb;margin-bottom:6px;text-decoration:none}
+    nav a.active{outline:2px solid #134e22;border-color:#134e22}
+    main{padding:24px}
+    .card{background:#0b1220;border:1px solid #1f2937;border-radius:14px;padding:16px;margin-bottom:16px}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    label{color:#9ca3af;font-size:13px;margin-bottom:6px;display:block}
+    input,select{width:100%;padding:10px 12px;background:#0b1220;border:1px solid #1f2937;border-radius:10px;color:#e5e7eb}
+    .btn{padding:10px 12px;border-radius:10px;border:1px solid #1f2937;background:#111827;color:#e5e7eb;cursor:pointer}
+    table{width:100%;border-collapse:collapse;margin-top:8px}
+    th,td{border:1px solid #1f2937;padding:8px;text-align:left}
+  </style>
+</head>
+<body>
+  <aside>
+    <h2>Panel Admin</h2>
+    <nav>
+      <a href="./emulador.html">Emular tránsito</a>
+      <a class="active" href="./CambioEstadoPropietario.html">Cambiar estado</a>
+      <a href="./AsignarBonificacion.html">Asignar bonificación</a>
+      <form id="fLogout"><button type="submit" class="btn">Salir</button></form>
+    </nav>
+  </aside>
+
+  <main>
+    <h1>Cambiar estado</h1>
+
+    <section class="card">
+      <form id="fBuscar">
+        <div class="row">
+          <div><label for="ci">CI propietario</label><input id="ci" required placeholder="23456789"/></div>
+          <div><label>&nbsp;</label><button class="btn" type="submit">Buscar</button></div>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <form id="fCambiar">
+        <div class="row">
+          <div><label for="estado">Nuevo estado</label><select id="estado"><option value="" disabled selected>Seleccione...</option></select></div>
+          <div><label>&nbsp;</label><button class="btn" type="submit">Cambiar</button></div>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h3 style="margin-top:0">Propietario</h3>
+      <div class="row">
+        <div><strong>CI: </strong><span id="p_ci"></span></div>
+        <div><strong>Nombre: </strong><span id="p_nombre"></span></div>
+        <div><strong>Estado: </strong><span id="p_estado"></span></div>
+        <div><strong>Saldo: </strong>$<span id="p_saldo"></span></div>
+      </div>
+    </section>
+
+    <section id="mensajes" class="card" style="display:none">
+      <div id="mensajeTexto" style="border:1px dashed #334155;border-radius:10px;padding:10px;background:#422006;color:#fef3c7"></div>
+    </section>
+  </main>
+
+  <script>
+    var urlIniciarVista = "/cambioEstadoPropietario/vistaConectada";
+    var urlCierreVista  = "/cambioEstadoPropietario/cierreVista";
+    var urlRegistroSSE  = null; // desactivado temporalmente
+
+    const $ = id => document.getElementById(id);
+
+    document.addEventListener('DOMContentLoaded', () => {
+      submit('/cambioEstadoPropietario/vistaConectada','');
+      submit('/cambioEstadoPropietario/estados','');
+
+      // SALIR — usa el mismo endpoint que Emulador
+      $('fLogout').addEventListener('submit', e => {
+        e.preventDefault();
+        submit('/administradores/salir','');
+      });
+
+      $('fBuscar').addEventListener('submit', e => {
+        e.preventDefault();
+        const ci = ($('ci')?.value || '').trim();
+        if (!ci){ mostrar_mensaje('Debe ingresar CI'); return; }
+        submit('/cambioEstadoPropietario/buscarPropietario', `ci=${encodeURIComponent(ci)}`);
+      });
+
+      $('fCambiar').addEventListener('submit', e => {
+        e.preventDefault();
+        const ci = ($('ci')?.value || '').trim();
+        const estado = ($('estado')?.value || '').trim();
+        if (!ci){ mostrar_mensaje('Debe buscar un propietario'); return; }
+        if (!estado){ mostrar_mensaje('Debe seleccionar un estado'); return; }
+        submit('/cambioEstadoPropietario/cambiarEstado', `ci=${encodeURIComponent(ci)}&estado=${encodeURIComponent(estado)}`);
+      });
+    });
+
+    // ===== callbacks =====
+    function mostrar_estados(lista){
+      const sel = $('estado'); sel.innerHTML = '<option value="" disabled selected>Seleccione...</option>';
+      (lista||[]).forEach(n => { const op=document.createElement('option'); op.value=n; op.textContent=n; sel.appendChild(op); });
+    }
+
+    // Limpia el banner de mensajes (por ejemplo, tras "no existe el propietario")
+    function ocultar_mensaje(){
+      const box = $('mensajes');
+      if (!box) return;
+      box.style.display = 'none';
+      $('mensajeTexto').textContent = '';
+    }
+
+    function mostrar_propietario(p){
+      // Ocultamos cualquier mensaje de error previo si llegó un propietario válido
+      ocultar_mensaje();
+      $('p_ci').textContent = p?.ci ?? '';
+      $('p_nombre').textContent = p?.nombre ?? '';
+      $('p_estado').textContent = p?.estado ?? '';
+      $('p_saldo').textContent = p?.saldo ?? '';
+    }
+
+    function mostrar_mensaje(texto){
+      $('mensajes').style.display='';
+      $('mensajeTexto').textContent=(texto||'').toString();
+    }
+
+    function mostrar_ok(){ /* no-op */ }
+    function mostrar_salirOk(p){ window.location.href = './index.html'; } // ← igual que emulador
+  </script>
+</body>
+</html>
